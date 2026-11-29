@@ -29,9 +29,8 @@ from rag_core.auth import (
     hash_password,
     public_user,
     verify_password,
-    warn_default_secret,
 )
-from rag_core.config import cors_origin_regex, cors_origins
+from rag_core.config import cors_origin_regex, cors_origins, jwt_secret
 from rag_core.judgment import extract_error_type
 from rag_core.kb_fields import KBInputError
 from rag_core.kb_files import UploadRejected
@@ -128,7 +127,7 @@ def configure_logging() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     configure_logging()
-    warn_default_secret()
+    jwt_secret()
     logger.info("cors origins=%s", ",".join(cors_origins()))
     await ping()
     init_clients()

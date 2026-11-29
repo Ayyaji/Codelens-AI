@@ -6,7 +6,6 @@ claims alone, so disabling an account takes effect on the next request.
 """
 
 import asyncio
-import logging
 import os
 from datetime import datetime, timedelta, timezone
 
@@ -15,10 +14,8 @@ import jwt
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from rag_core.config import DEFAULT_JWT_SECRET, jwt_secret
+from rag_core.config import jwt_secret
 from rag_core.store import find_user
-
-logger = logging.getLogger("codelens.auth")
 
 TOKEN_TTL_DAYS = 7
 _bearer = HTTPBearer(auto_error=False)
@@ -106,8 +103,3 @@ async def current_teacher(user: dict = Depends(current_user)) -> dict:
     return user
 
 
-def warn_default_secret() -> None:
-    if jwt_secret() == DEFAULT_JWT_SECRET:
-        logger.warning(
-            "JWT_SECRET is still the default. Set a real secret before sharing this API."
-        )

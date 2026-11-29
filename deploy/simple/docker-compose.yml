@@ -29,6 +29,9 @@ services:
       - "127.0.0.1:8000:8000"
     restart: unless-stopped
     init: true
+    # The setuid sandbox helper must stay usable. Do not set no-new-privileges.
+    # pids_limit caps the container if a student process leaks past RLIMIT_NPROC.
+    pids_limit: 512
     healthcheck:
       test:
         [

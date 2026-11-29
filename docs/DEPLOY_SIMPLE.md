@@ -208,6 +208,45 @@ API address: https://13-234-56-78.sslip.io
 
 That is the value for Vercel. A second run reuses the saved key, URI, and JWT secret. Add `REBUILD=1` after a `git pull` so the image is rebuilt. Add `DOMAIN=api.example.com` to use your own name instead of sslip.io (point the DNS A record at the Elastic IP first).
 
+## Update an existing API server
+
+On the API instance, from the clone you already have:
+
+```bash
+cd Codelens-AI
+git pull
+sudo REBUILD=1 bash deploy/simple/backend-setup.sh
+```
+
+`REBUILD=1` rebuilds the image. The script keeps the saved Groq keys, MongoDB URI, and JWT secret in `/opt/codelens/backend.env` and recreates the containers. You do not need a privileged container, extra Docker capabilities, or `no-new-privileges`. The image itself installs a setuid helper, `codelens-sandbox`, and a second user (uid 10002) for student code.
+
+Student programs run inside a chroot of the Python runtime, as uid 10002, with a seccomp filter that blocks network sockets and a small process limit. They cannot read `/proc/1/environ`, the API user's environment, or the application files (those are not world-readable). CPU time and memory limits are unchanged. `POST /run` still returns `stdout` and `stderr`.
+
+The API process exits on startup if `JWT_SECRET` is missing, empty, or still `change-me-to-a-long-random-string`. The setup script generates one when the file does not have it. Do not put that value in git or in a chat.
+
+### Rotate secrets after this sandbox fix
+
+Code submitted before this fix could read the container environment, including the Groq API keys, the JWT secret, and the MongoDB URI. After the new image is running, rotate those values. Do not paste the new secrets into a ticket, a commit, or the shell history of a shared account.
+
+1. In the Groq console, create new API keys and revoke the old ones.
+2. On the API instance, pass the new keys without writing them into the repo. A rebuild is not required for an environment-only change:
+
+```bash
+sudo GROQ_API_KEYS='paste-new-keys-here' bash deploy/simple/backend-setup.sh
+```
+
+The script prints how many keys it saved, not the key values.
+
+3. Replace the JWT secret. Existing sign-ins stop working; students and teachers sign in again. The command substitution does not echo the secret:
+
+```bash
+sudo JWT_SECRET="$(openssl rand -base64 48)" bash deploy/simple/backend-setup.sh
+```
+
+4. The MongoDB URI was in the same environment. Rotate that database user's password as well, then set `MONGODB_URI` to the new URI the same way (private IP, `authSource=admin`) and run the setup script again. The setup script does not print the URI.
+
+Confirm `https://<your-host>/health` still returns `"mongo":"ok"`.
+
 ## 9. Put the frontend on Vercel
 
 1. Sign in at [vercel.com](https://vercel.com) with GitHub.

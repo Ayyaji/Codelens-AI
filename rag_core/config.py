@@ -43,13 +43,31 @@ def mongo_db_name() -> str:
     return os.getenv("MONGODB_DB", "codelens")
 
 
-# Long enough for HS256. Replace it before any shared deployment.
-DEFAULT_JWT_SECRET = "change-me-to-a-long-random-string"
+# The placeholder shipped in older examples. It is not a secret: it is in git.
+_PLACEHOLDER_JWT_SECRET = "change-me-to-a-long-random-string"
+
+
+class JWTSecretError(RuntimeError):
+    """JWT_SECRET is missing or still the public placeholder."""
 
 
 def jwt_secret() -> str:
+    """Return the HS256 secret or raise.
+
+    There is no built-in default. A process that starts without a private
+    JWT_SECRET must fail before it can sign a token.
+    """
     load_env()
-    return os.getenv("JWT_SECRET") or DEFAULT_JWT_SECRET
+    secret = os.getenv("JWT_SECRET", "")
+    if not isinstance(secret, str):
+        secret = ""
+    secret = secret.strip()
+    if not secret or secret == _PLACEHOLDER_JWT_SECRET:
+        raise JWTSecretError(
+            "JWT_SECRET is not set to a private value. Refusing to start. "
+            "Generate one with: openssl rand -base64 48"
+        )
+    return secret
 
 
 # The Vite dev server (`npm run dev`) and `npm run preview`. Listed so a laptop

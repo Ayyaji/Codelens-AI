@@ -11,7 +11,7 @@ if (-not (Test-Path ".\venv\Scripts\python.exe")) {
 
 if (-not (Test-Path ".env")) {
     Copy-Item ".env.example" ".env"
-    Write-Host "Created .env. Set GROQ_API_KEY and JWT_SECRET in that file before model calls and shared logins will succeed."
+    Write-Host "Created .env. Set GROQ_API_KEY in that file before model calls will succeed."
 }
 
 function Add-EnvDefault($Name, $Value) {
@@ -23,7 +23,23 @@ function Add-EnvDefault($Name, $Value) {
 
 Add-EnvDefault "MONGODB_URI" "mongodb://localhost:27017"
 Add-EnvDefault "MONGODB_DB" "codelens"
-Add-EnvDefault "JWT_SECRET" "change-me-to-a-long-random-string"
+
+# The API refuses an empty JWT_SECRET and the old public placeholder.
+$jwtLines = @(Get-Content ".env" | Where-Object { $_ -like "JWT_SECRET=*" })
+$jwtValue = ""
+if ($jwtLines.Count -gt 0) {
+    $jwtValue = $jwtLines[0].Substring("JWT_SECRET=".Length)
+}
+if (-not $jwtValue -or $jwtValue -eq "change-me-to-a-long-random-string") {
+    $bytes = New-Object byte[] 48
+    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    $secret = [Convert]::ToBase64String($bytes)
+    $kept = @(Get-Content ".env" | Where-Object { $_ -notlike "JWT_SECRET=*" })
+    $kept += "JWT_SECRET=$secret"
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    [System.IO.File]::WriteAllLines((Join-Path (Get-Location) ".env"), $kept, $utf8)
+    Write-Host "Wrote a generated JWT_SECRET to .env."
+}
 
 function Test-MongoPort {
     try {
