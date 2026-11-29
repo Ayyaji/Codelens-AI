@@ -346,7 +346,9 @@ free -h
 
 The image installs the CPU wheel of torch on purpose. The default PyPI wheel is the CUDA build, about 2 GB, and it will not load on this instance. The Dockerfile aborts the build if a CUDA wheel replaced it. One uvicorn worker is started. A second worker would load the model twice.
 
-Chroma is stored at `/opt/codelens/data/chroma`. The model cache is `/opt/codelens/cache/huggingface`. Both are bind mounts, so `docker compose down` does not delete them. The process inside the container is uid **10001**. The setup script gives that uid the two directories.
+The API process is uid **10001**. Student code submitted to `/run` does not run as that user. The image compiles `codelens-sandbox`, a setuid helper (mode `4750`, group `codelens`), which chroots into a copy of the Python runtime and switches to uid **10002**. That jail has no `/proc` and no application files. A seccomp filter blocks network sockets. Do not add `no-new-privileges` to the compose file: it would disable the helper, and the API would refuse to run code rather than run it as uid 10001. The container does not need `--privileged` or extra capabilities. `JWT_SECRET` must be a private value in `/opt/codelens/backend.env`. If it is missing or still `change-me-to-a-long-random-string`, the API exits on startup.
+
+Chroma is stored at `/opt/codelens/data/chroma`. The model cache is `/opt/codelens/cache/huggingface`. Both are bind mounts, so `docker compose down` does not delete them. The setup script gives uid 10001 those two directories.
 
 The first start downloads the embedding model. `deploy.sh` waits up to about ten minutes for `http://127.0.0.1:8000/health`. A healthy body is:
 

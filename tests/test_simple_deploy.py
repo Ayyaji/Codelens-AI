@@ -198,3 +198,22 @@ def test_vercel_config_rewrites_the_spa_to_index_html():
     assert "sslip.io" in guide
     assert "PowerShell" in guide or "powershell" in guide.lower()
     assert "DEPLOY_AWS.md" in guide
+
+
+def test_image_ships_the_setuid_sandbox_and_documents_rotation():
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert "codelens-sandbox" in dockerfile
+    assert "--uid 10002" in dockerfile
+    assert "chmod 4750" in dockerfile
+    assert "build_jail.py" in dockerfile
+    assert "--privileged" not in dockerfile
+    for name in ("deploy/simple/docker-compose.yml", "deploy/backend/docker-compose.yml"):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        assert "privileged:" not in text
+        assert "pids_limit: 512" in text
+        assert "no-new-privileges" in text
+    guide = (ROOT / "docs" / "DEPLOY_SIMPLE.md").read_text(encoding="utf-8")
+    assert "REBUILD=1" in guide
+    assert "Rotate secrets" in guide
+    assert "uid 10002" in guide
+    assert "change-me-to-a-long-random-string" in guide

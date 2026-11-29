@@ -77,7 +77,7 @@ The React client on Vercel calls the API over HTTPS. On the documented beginner 
 
 Two paths share the same models and judgment layer:
 
-1. **JD practice.** `POST /jd/upload` accepts JSON text or a PDF/text file (2 MB limit). Text is extracted in plain code. `GET /jd/analyse/{jd_id}` uses the small Groq model only on a cache miss, keyed by a hash of the JD text in MongoDB, and returns skills plus a roadmap. `POST /test/generate` asks the small model for 4 MCQs and 2 coding questions, and reuses a stored test when the skill list matches. `POST /run` executes Python in a subprocess that does not inherit API keys. `POST /test/submit` compares MCQs in code, runs coding answers against hidden test cases in the sandbox, and calls the large model only to explain failures. The diagnoser is plain counting: it writes weak topics and mistake patterns to the student persona. The guide then chooses a directive and the next practice step.
+1. **JD practice.** `POST /jd/upload` accepts JSON text or a PDF/text file (2 MB limit). Text is extracted in plain code. `GET /jd/analyse/{jd_id}` uses the small Groq model only on a cache miss, keyed by a hash of the JD text in MongoDB, and returns skills plus a roadmap. `POST /test/generate` asks the small model for 4 MCQs and 2 coding questions, and reuses a stored test when the skill list matches. `POST /run` executes Python in a jailed subprocess that does not inherit API keys, cannot read the server environment or application files, and has no network access. `POST /test/submit` compares MCQs in code, runs coding answers against hidden test cases in the sandbox, and calls the large model only to explain failures. The diagnoser is plain counting: it writes weak topics and mistake patterns to the student persona. The guide then chooses a directive and the next practice step.
 
 2. **Guidance chat.** `POST /ask` sends the query to the router. Obvious cases (a "hint" keyword, or a recognized error type) stay in plain code; otherwise the small model classifies the query as debug, concept, hint, or web. Judgment reads recent activity and returns `full`, `hint`, `gentle`, or `break`. Concept, debug, and hint retrieve `k=2` chunks from Chroma and call the large model. The web agent searches with DuckDuckGo (`ddgs`, up to 3 results), summarises with the large model, and stages raw results in `kb_pending`. A web result does not enter Chroma until a teacher approves it.
 
@@ -107,7 +107,7 @@ Teachers can also author timed class tests (MCQ, coding, or mixed), separate fro
 | Models | Groq `openai/gpt-oss-20b` (routing, JD parsing, question generation) and `openai/gpt-oss-120b` (explanations, including failed tests). Embeddings: `all-MiniLM-L6-v2` |
 | Data | MongoDB 7.0 via Motor / PyMongo. Chroma on disk (`CODELENS_KB`, default `codelens_kb/`) |
 | Auth and security | bcrypt, PyJWT HS256, CORS (`CORS_ORIGINS`, `CORS_ORIGIN_REGEX` for `https://*.vercel.app` on the simple deploy) |
-| Code execution | `rag_core/sandbox/runner.py` (subprocess + `resource.setrlimit` when available) |
+| Code execution | `rag_core/sandbox/runner.py` (jailed subprocess, `setrlimit`, seccomp; production image uses the setuid helper) |
 | Web search | `ddgs` |
 | Deploy | Docker (`Dockerfile`, `deploy/simple/docker-compose.yml`), Caddy 2.11 for HTTPS on the beginner path, optional three-server layout with Nginx in `docs/DEPLOY_AWS.md` |
 
@@ -179,7 +179,7 @@ Set these in `.env` at the repo root (see `.env.example`) and, for the client, i
 | `GROQ_KEY_COOLDOWN_SECONDS` | How long a key that returned 429 sits out (default 15, clamped 1–120) |
 | `MONGODB_URI` | MongoDB connection string |
 | `MONGODB_DB` | Database name |
-| `JWT_SECRET` | HS256 signing secret (set a long random value before sharing the API) |
+| `JWT_SECRET` | HS256 signing secret. Required. The API exits if it is missing, empty, or the old placeholder `change-me-to-a-long-random-string`. Generate one with `openssl rand -base64 48` |
 | `CORS_ORIGINS` | Comma-separated browser origins. Used for a custom frontend origin, or left empty when a regex covers Vercel |
 | `CORS_ORIGIN_REGEX` | Optional full-`Origin` pattern. The simple deploy sets this so every `https://*.vercel.app` site can call the API |
 | `CODELENS_KB` | Directory of the Chroma index |

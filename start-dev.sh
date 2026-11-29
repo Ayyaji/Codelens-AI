@@ -14,7 +14,7 @@ python -m pip install -r requirements.txt
 
 if [[ ! -f .env ]]; then
   cp .env.example .env
-  echo "Created .env. Set GROQ_API_KEY and JWT_SECRET in that file before model calls and shared logins will succeed."
+  echo "Created .env. Set GROQ_API_KEY in that file before model calls will succeed. A JWT_SECRET is generated when one is not set."
 fi
 
 ensure_env() {
@@ -26,7 +26,23 @@ ensure_env() {
 }
 ensure_env MONGODB_URI "mongodb://localhost:27017"
 ensure_env MONGODB_DB codelens
-ensure_env JWT_SECRET change-me-to-a-long-random-string
+
+# The API refuses to start when JWT_SECRET is empty or the old placeholder.
+# Generate a private value and do not print it.
+jwt_line="$(grep -E '^JWT_SECRET=' .env | head -1 || true)"
+jwt_value="${jwt_line#JWT_SECRET=}"
+if [[ -z "$jwt_value" || "$jwt_value" == "change-me-to-a-long-random-string" ]]; then
+  if command -v openssl >/dev/null 2>&1; then
+    jwt_value="$(openssl rand -base64 48 | tr -d '\n')"
+  else
+    jwt_value="$(python -c 'import secrets; print(secrets.token_urlsafe(48), end="")')"
+  fi
+  tmp="$(mktemp)"
+  grep -v '^JWT_SECRET=' .env >"$tmp" || true
+  printf 'JWT_SECRET=%s\n' "$jwt_value" >>"$tmp"
+  mv "$tmp" .env
+  echo "Wrote a generated JWT_SECRET to .env."
+fi
 
 mongo_up() {
   (echo >/dev/tcp/127.0.0.1/27017) >/dev/null 2>&1
